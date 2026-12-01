@@ -28,7 +28,7 @@ wtools 把这些功能合进**一个 Tauri 进程**，用 Rust + objc2 直接调
 |---|---|
 | 主进程稳态内存 | 约 **34 MB**（含 WebKit 辅助进程约 57–64 MB） |
 | 被替代的 7 个工具常驻合计 | 约 200 MB（估算） |
-| 安装包体积 | 约 5 MB |
+| 应用体积 | 约 6 MB |
 | 空闲 CPU | ≈ 0%，空闲唤醒约 5 次 / 15 秒 |
 | 窗口列表获取 | 18–21 ms |
 | 3 MB JSON 解析 + 格式化 | 约 160 ms |
@@ -77,7 +77,7 @@ wtools 把这些功能合进**一个 Tauri 进程**，用 Rust + objc2 直接调
 | 菜单栏系统监控（CPU / 内存 / 磁盘） | Stats | ✅ |
 | 鼠标平滑滚动 + 反向 | Mos | ✅ |
 | 按应用自动切换输入法 + 光标指示器 | Input Source Pro / TypeRelay | ✅（TypeRelay 除外） |
-| 窗口切换器（原生界面，`⌃Tab`） | AltTab | ✅ |
+| 窗口切换器（原生界面，默认 `⌥Tab`，可改为 `⌃Tab` / `⌘Tab`） | AltTab | ✅ |
 | 阻止「音乐」自动打开 | noTunes | — |
 
 如果原应用仍在运行，设置页会提示冲突并提供「退出原应用」按钮，避免重复生效（例如滚动方向被反转两次）。
@@ -151,9 +151,9 @@ pnpm check                         # Svelte / TypeScript 类型检查
 ### 测试
 
 ```bash
-cd src-tauri && cargo test                         # Rust 单元测试
-cd src-tauri && cargo test -- --ignored --nocapture  # 在本机真实扫描应用并打印搜索结果
-node --test src/json/core.test.ts                  # JSON 核心库测试（Node 22.6+ 直接运行 TS）
+cargo test --manifest-path src-tauri/Cargo.toml                            # Rust 单元测试
+cargo test --manifest-path src-tauri/Cargo.toml -- --ignored --nocapture   # 在本机真实扫描应用并打印搜索结果
+node --test src/json/core.test.ts                                          # JSON 核心库测试（Node 22.6+ 直接运行 TS）
 ```
 
 ### 在浏览器中调试界面
@@ -175,20 +175,24 @@ pnpm dev
 
 ## 架构
 
-```
-┌──────────────────────────────────────────────────────────────┐
-│                       wtools（单进程）                        │
-│                                                              │
-│  WebView（按需创建）             原生 AppKit（常驻）           │
-│  ├─ 搜索框（预热，只隐藏）       ├─ 窗口切换器 NSPanel         │
-│  ├─ 设置                         ├─ 输入法指示器 NSPanel       │
-│  ├─ JSON 工具                    └─ 菜单栏系统监控             │
-│  └─ 截图遮罩                                                  │
-│                  ▲ invoke / event                             │
-│  Rust 核心 ──────┴──────────────────────────────────────────  │
-│  模块注册表 · 全局快捷键 · 模糊匹配 · 配置 · CGEventTap · AX   │
-└──────────────────────────────────────────────────────────────┘
-          │ 子进程：wtools --ocr（Vision 框架，用完即退出）
+```mermaid
+flowchart TB
+    subgraph proc["wtools 主进程"]
+        direction TB
+        subgraph web["WebView 界面"]
+            launcher["搜索框<br/>（预热常驻，只隐藏）"]
+            tools["设置 / JSON 工具 / 截图遮罩<br/>（按需创建）"]
+        end
+        subgraph native["原生 AppKit 界面（常驻）"]
+            switcher["窗口切换器 NSPanel"]
+            indicator["输入法指示器 NSPanel"]
+            stats["菜单栏系统监控"]
+        end
+        core["Rust 核心<br/>模块注册表 · 全局快捷键 · 模糊匹配 · 配置 · CGEventTap · AX"]
+        web <-->|invoke / event| core
+        native --- core
+    end
+    core -->|按需启动| ocr["子进程 wtools --ocr<br/>（Vision 框架，用完即退出）"]
 ```
 
 核心原则：
