@@ -297,8 +297,14 @@ pub mod commands {
     #[tauri::command]
     pub fn shot_show(app: AppHandle) -> Result<(), String> {
         let w = app.get_webview_window(WINDOW).ok_or("截图窗口不存在")?;
-        w.show().map_err(|e| e.to_string())?;
-        w.set_focus().map_err(|e| e.to_string())
+        // 取消隐藏应用必须在主线程、且在 show 之前，否则遮罩会出现在上次隐藏时所在的桌面
+        app.run_on_main_thread(move || {
+            window::unhide_app();
+            if let Err(e) = w.show().and_then(|_| w.set_focus()) {
+                eprintln!("[screenshot] 显示遮罩失败: {e}");
+            }
+        })
+        .map_err(|e| e.to_string())
     }
 
     #[tauri::command]

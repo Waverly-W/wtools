@@ -76,6 +76,7 @@ pub fn show_launcher(app: &AppHandle, view: &str) {
     }
     set_current_view(view);
     let _ = win.emit_to(LAUNCHER, "launcher:show", view);
+    unhide_app();
     let _ = win.show();
     let _ = win.set_focus();
 }
@@ -87,6 +88,22 @@ pub fn hide_launcher(app: &AppHandle, restore_focus: bool) {
     let _ = win.emit_to(LAUNCHER, "launcher:hide", ());
     if restore_focus {
         yield_focus(app);
+    }
+}
+
+/// 显示窗口前调用（需在主线程）：应用被 `yield_focus` 隐藏过时先取消隐藏。
+///
+/// 应用处于隐藏状态时直接 show 窗口，系统会在「恢复隐藏的应用」时把窗口放回隐藏时所在的桌面，
+/// 而不是当前桌面（例如在桌面二截过图、切到桌面三再截图，遮罩会出现在桌面二）；
+/// 同时 tao 的 set_focus 因窗口不可见而跳过激活，当前桌面上看起来毫无反应。
+/// 先在窗口仍处于隐藏（ordered out）时取消隐藏应用，之后的 show 就会出现在当前桌面。
+pub fn unhide_app() {
+    #[cfg(target_os = "macos")]
+    if let Some(mtm) = objc2::MainThreadMarker::new() {
+        let ns_app = objc2_app_kit::NSApplication::sharedApplication(mtm);
+        if ns_app.isHidden() {
+            ns_app.unhideWithoutActivation();
+        }
     }
 }
 

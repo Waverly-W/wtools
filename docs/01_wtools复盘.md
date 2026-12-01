@@ -78,6 +78,7 @@
 | 新窗口刚创建，前端拿不到数据 | 窗口创建和前端初始化有竞态 | Rust 先把数据放进静态 PENDING，前端在挂载时或收到事件时来取（`*_take_pending`） |
 | 托盘图标编译报 `from_bytes` 不存在 | Tauri 2 改了 API | 改用 `tauri::include_image!` |
 | 截图遮罩坐标错位 | Cocoa 坐标原点在左下角 | y = 主屏高 − y − h；窗口 level 1000，collectionBehavior 设为 CanJoinAllSpaces \| FullScreenAuxiliary \| Stationary |
+| 在桌面三截图没反应，切到桌面二才看到遮罩（内容是桌面三） | 上次结束时 `app.hide()` 隐藏了应用；隐藏状态下 show 窗口，系统恢复时把窗口放回隐藏时所在的桌面，且 tao 的 `set_focus` 因窗口不可见跳过激活 | 显示窗口前先在主线程 `unhideWithoutActivation`（`window::unhide_app`），再 show + set_focus |
 
 ### 事件拦截（CGEventTap）与 AX
 
